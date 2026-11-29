@@ -1,0 +1,49 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ '**' ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dézipper le projet
+        run: unzip -q melonDS-android-multiplayer-GITHUB.zip -d build-src
+
+      - name: Récupérer oboe, faad2 et enet
+        working-directory: build-src
+        run: |
+          git clone --depth 1 https://github.com/google/oboe.git app/src/main/cpp/oboe
+          git clone --depth 1 https://github.com/knik0/faad2.git app/src/main/cpp/faad2
+          git clone --depth 1 https://github.com/lsalzman/enet.git app/src/main/cpp/enet
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: zulu
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Installer NDK et CMake
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "ndk;28.0.13004108" "cmake;3.22.1"
+
+      - name: Compiler l'APK debug
+        working-directory: build-src
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleGitHubProdDebug --stacktrace
+
+      - name: Envoyer l'APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: melonDS-multiplayer-apk
+          path: build-src/app/build/outputs/apk/**/*.apk
+          if-no-files-found: warn
